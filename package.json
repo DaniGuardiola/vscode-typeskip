@@ -98,8 +98,8 @@
     }
   },
   "scripts": {
-    "build": "rm -rf out && bun build src/extension.ts --target node --format cjs --external vscode --define '__dirname=\"\"' --define '__filename=\"\"' --minify --sourcemap=linked --outdir out --entry-naming '[name].cjs'",
-    "check:package": "vsce package --no-dependencies --out typeskip.vsix",
+    "build": "rm -rf out && bun build src/extension.ts --target node --format cjs --external vscode --define '__dirname=\"\"' --define '__filename=\"\"' --minify --sourcemap=linked --outdir out --entry-naming '[name].cjs' && tail -n +1 node_modules/ts-blank-space/LICENSE node_modules/typescript/LICENSE.txt node_modules/typescript/ThirdPartyNoticeText.txt > out/THIRD-PARTY-NOTICES.txt",
+    "check:package": "vsce package --no-dependencies --out typeskip.vsix && unzip -l typeskip.vsix extension/out/THIRD-PARTY-NOTICES.txt",
     "vscode:prepublish": "bun run build"
   },
   "devDependencies": {
