@@ -1,0 +1,22 @@
+name: Publish
+on: workflow_dispatch # by hand: gh workflow run publish.yml
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: marketplace # only main can use it, and the Marketplace only trusts jobs that do
+    permissions:
+      contents: read
+      id-token: write # Marketplace trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true # other workflows can write to the cache
+      - run: bun ci --ignore-scripts
+      - run: bunx vsce publish --oidc --no-dependencies
