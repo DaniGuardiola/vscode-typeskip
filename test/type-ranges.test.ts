@@ -76,6 +76,8 @@ test.each([
   ],
   ["class A { f<\n  T\n>(g = <\n  T\n>() => 1) {} }", "classA{f(g=()=>1){}}"],
   ["declare function f<\n  T\n>(x: T): void;", ""],
+  ["const f = (x: string): () =>\n  void => x;", "constf=(x)=>x;"],
+  ["const f = (x: string): new () =>\n  A => x;", "constf=(x)=>x;"],
 ])("keeps the right parentheses in %j", (code, expected) => {
   expect(dropTypes(code)).toBe(expected);
   expect(dropTypes(code.replaceAll("\n", "\r\n"))).toBe(expected);
@@ -84,6 +86,13 @@ test.each([
 test("finds the whole return type when it ends with a parenthesis", () => {
   const code = "const f = (x): typeof import(\n'x') => x;";
   expect(findTypes(code, "ts")).toEqual([":", "typeof", "import(", "'x')"]);
+});
+
+test("keeps the types that ts-blank-space leaves in place", () => {
+  const jsx = "const a = <Grid<(x: Row) => (Cell)> />;";
+  expect(findTypes(jsx, "tsx")).toEqual([]);
+  const namespace = "namespace N { export function f(): (A) { return a } }";
+  expect(findTypes(namespace, "ts")).toEqual([]);
 });
 
 test("finds nothing to report when the code has syntax errors", () => {

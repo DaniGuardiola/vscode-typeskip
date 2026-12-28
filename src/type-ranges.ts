@@ -38,7 +38,8 @@ function restoreParentheses(sourceFile: ts.SourceFile, blanked: string) {
   const nodes: ts.Node[] = [sourceFile];
   for (const node of nodes) {
     ts.forEachChild(node, (child) => void nodes.push(child));
-    if (!ts.isFunctionLike(node)) continue;
+    // Function types have no body, and their parentheses never move.
+    if (!ts.isFunctionLike(node) || !("body" in node) || !node.body) continue;
 
     const { typeParameters, parameters, type } = node;
     if (typeParameters && blanked[typeParameters.pos - 1] === "(")
@@ -47,7 +48,9 @@ function restoreParentheses(sourceFile: ts.SourceFile, blanked: string) {
       const close = node
         .getChildren(sourceFile)
         .find(({ kind }) => kind === ts.SyntaxKind.CloseParenToken);
-      if (close) restored[close.end - 1] = ")";
+      // Still there in namespaces with values, which stay as they are.
+      if (!close || blanked[close.end - 1] === ")") continue;
+      restored[close.end - 1] = ")";
       restored[type.end - 1] = " ";
     }
   }
