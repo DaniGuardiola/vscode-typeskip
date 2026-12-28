@@ -1,0 +1,24 @@
+name: 🐛 Report a bug
+description: Something doesn't work as it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can I reproduce it?
+      description: The code in the file, and what you did.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of TypeSkip and VS Code.
+    validations:
+      required: true
