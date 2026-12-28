@@ -21,7 +21,7 @@ export function findTypeRanges(
   };
   if (parseDiagnostics.length > 0) return undefined;
 
-  const blanked = blankSourceFile(sourceFile);
+  const blanked = restoreParentheses(sourceFile, blankSourceFile(sourceFile));
   const ranges: TypeRange[] = [];
   for (let i = 0; i < code.length; i++) {
     if (code[i] === blanked[i]) continue;
@@ -30,6 +30,28 @@ export function findTypeRanges(
     ranges.push({ start, end: i });
   }
   return ranges;
+}
+
+/** To keep multiline functions valid, ts-blank-space moves their parentheses into the types. */
+function restoreParentheses(sourceFile: ts.SourceFile, blanked: string) {
+  const restored = blanked.split("");
+  const nodes: ts.Node[] = [sourceFile];
+  for (const node of nodes) {
+    ts.forEachChild(node, (child) => void nodes.push(child));
+    if (!ts.isFunctionLike(node)) continue;
+
+    const { typeParameters, parameters, type } = node;
+    if (typeParameters && blanked[typeParameters.pos - 1] === "(")
+      restored[parameters.pos - 1] = "(";
+    if (type && blanked[type.end - 1] === ")") {
+      const close = node
+        .getChildren(sourceFile)
+        .find(({ kind }) => kind === ts.SyntaxKind.CloseParenToken);
+      if (close) restored[close.end - 1] = ")";
+      restored[type.end - 1] = " ";
+    }
+  }
+  return restored;
 }
 
 /** Moves the ranges along with an edit, leaving out text typed at their edges. */

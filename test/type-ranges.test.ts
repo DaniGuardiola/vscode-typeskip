@@ -59,6 +59,33 @@ test("finds namespaces that only contain types", () => {
   expect(findTypes(code, "ts")?.join(" ")).toBe(code);
 });
 
+const dropTypes = (code: string) =>
+  (findTypeRanges(code, "ts") ?? [])
+    .reduceRight(
+      (js, { start, end }) => js.slice(0, start) + js.slice(end),
+      code,
+    )
+    .replace(/\s/g, "");
+
+test.each([
+  ["const f = <\n  T,\n>(x: T) => x;", "constf=(x)=>x;"],
+  ["const f = (x: string): {\n  y: 1;\n} => x;", "constf=(x)=>x;"],
+  [
+    "const f = (x /* ) */): Promise<\n  () => 1\n> => x;",
+    "constf=(x/*)*/)=>x;",
+  ],
+  ["class A { f<\n  T\n>(g = <\n  T\n>() => 1) {} }", "classA{f(g=()=>1){}}"],
+  ["declare function f<\n  T\n>(x: T): void;", ""],
+])("keeps the right parentheses in %j", (code, expected) => {
+  expect(dropTypes(code)).toBe(expected);
+  expect(dropTypes(code.replaceAll("\n", "\r\n"))).toBe(expected);
+});
+
+test("finds the whole return type when it ends with a parenthesis", () => {
+  const code = "const f = (x): typeof import(\n'x') => x;";
+  expect(findTypes(code, "ts")).toEqual([":", "typeof", "import(", "'x')"]);
+});
+
 test("finds nothing to report when the code has syntax errors", () => {
   expect(findTypes("const a: number = ;", "ts")).toBeUndefined();
   expect(
