@@ -36,6 +36,11 @@
   "engines": {
     "vscode": "^1.96.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -93,7 +98,7 @@
     }
   },
   "scripts": {
-    "build": "rm -rf out && bun build src/extension.ts --target node --format cjs --external vscode --minify --sourcemap=linked --outdir out --entry-naming '[name].cjs'",
+    "build": "rm -rf out && bun build src/extension.ts --target node --format cjs --external vscode --define '__dirname=\"\"' --define '__filename=\"\"' --minify --sourcemap=linked --outdir out --entry-naming '[name].cjs'",
     "check:package": "vsce package --no-dependencies --out typeskip.vsix",
     "vscode:prepublish": "bun run build"
   },
