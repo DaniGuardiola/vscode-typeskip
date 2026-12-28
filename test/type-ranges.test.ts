@@ -101,6 +101,7 @@ test.each([
   ["after a type", 16, 1, "2", [": number"]],
   ["over the start of a type", 4, 3, "b", ["number"]],
   ["over the end of a type", 10, 5, "=", [": num"]],
+  ["over the last part of a type", 7, 6, "Foo = f(", [": "]],
   ["over the whole type", 5, 8, "x", []],
 ])(
   "moves ranges when typing %s",

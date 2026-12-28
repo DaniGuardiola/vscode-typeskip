@@ -119,6 +119,57 @@ test("keeps the last good result while the code has syntax errors", async () => 
   expect(editor.dimmed).toEqual([":", "number"]);
 });
 
+function show(...editors: FakeEditor[]) {
+  window.visibleTextEditors = editors;
+  events.changeVisibleEditors.fire();
+}
+
+test("keeps the last good result when switching tabs and saving", () => {
+  const editor = new FakeEditor("let a: number;");
+  start([editor], { workspace: true });
+  editor.insert(0, "if (");
+  show();
+  editor.save();
+  show(editor);
+  expect(editor.dimmed).toEqual([":", "number"]);
+});
+
+test("doesn't follow edits in documents that aren't visible", () => {
+  const editor = new FakeEditor("let a: number;");
+  start([editor], { workspace: true });
+  show();
+  editor.insert(0, "if (");
+  show(editor);
+  expect(editor.dimmed).toEqual([]);
+});
+
+test("doesn't follow edits while types are shown", () => {
+  const editor = new FakeEditor("let a: number;");
+  start([editor], { workspace: true });
+  run("workspaceDisable");
+  editor.insert(0, "if (");
+  run("workspaceEnable");
+  expect(editor.dimmed).toEqual([]);
+});
+
+test("doesn't follow huge edits, and finds the types again", async () => {
+  const lines = 2000;
+  const line = "let a: number;\n";
+  const offsets = Array.from(
+    { length: lines },
+    (_, i) => (lines - 1 - i) * line.length,
+  );
+  const editor = new FakeEditor(line.repeat(lines));
+  start([editor], { workspace: true });
+  editor.insertAll(offsets, "  ");
+  await Bun.sleep(150);
+  expect(editor.dimmed).toHaveLength(lines * 2);
+
+  editor.insertAll(offsets, "(");
+  await Bun.sleep(150);
+  expect(editor.dimmed).toEqual([]);
+});
+
 test("saves the opacity to the settings", async () => {
   start([]);
   await run("increaseOpacity");

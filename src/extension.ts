@@ -24,6 +24,7 @@ function showNotification(message: string, duration: number) {
 const ID = "typeskip";
 const DEFAULT_OPACITY = 0.2;
 const UPDATE_DELAY_MS = 100;
+const MAX_RANGE_MOVES = 1_000_000;
 
 function isSupportedDocument(document: vscode.TextDocument) {
   return (
@@ -79,6 +80,10 @@ export function activate(context: vscode.ExtensionContext) {
 
     updateDecorations();
     updateStatusBar();
+  }
+
+  function areTypesHidden() {
+    return state.workspace || state.global;
   }
 
   // opacity
@@ -139,7 +144,7 @@ export function activate(context: vscode.ExtensionContext) {
     for (const editor of vscode.window.visibleTextEditors) {
       const { document } = editor;
       const ranges =
-        (state.workspace || state.global) && isSupportedDocument(document)
+        areTypesHidden() && isSupportedDocument(document)
           ? updateTypeRanges(document)
           : [];
       editor.setDecorations(
@@ -170,7 +175,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (!editor || !isSupportedDocument(editor.document))
       return statusBarItem.hide();
 
-    const hidden = state.workspace || state.global;
+    const hidden = areTypesHidden();
     const cause = hidden
       ? state.workspace
         ? "workspace"
@@ -229,10 +234,22 @@ Click to hide/show TypeScript types in this workspace.
   context.subscriptions.push(
     { dispose: () => clearTimeout(updateTimer) },
     vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
-      const ranges = typeRanges.get(document);
-      if (ranges) typeRanges.set(document, moveRanges(ranges, contentChanges));
+      // Saving also fires this event, without changes.
+      if (contentChanges.length === 0) return;
 
-      if (!isSupportedDocument(document) || !isVisible(document)) return;
+      const ranges = typeRanges.get(document);
+      typeRanges.delete(document);
+      if (
+        !areTypesHidden() ||
+        !isSupportedDocument(document) ||
+        !isVisible(document)
+      )
+        return;
+
+      // Past this limit it's faster to only find them again.
+      if (ranges && ranges.length * contentChanges.length <= MAX_RANGE_MOVES)
+        typeRanges.set(document, moveRanges(ranges, contentChanges));
+
       clearTimeout(updateTimer);
       updateTimer = setTimeout(updateDecorations, UPDATE_DELAY_MS);
     }),

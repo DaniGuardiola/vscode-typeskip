@@ -38,11 +38,27 @@ export class FakeEditor {
   }
 
   insert(rangeOffset: number, text: string) {
-    this.code =
-      this.code.slice(0, rangeOffset) + text + this.code.slice(rangeOffset);
+    this.insertAll([rangeOffset], text);
+  }
+
+  /** Like VS Code, which goes from the last offset to the first. */
+  insertAll(offsets: number[], text: string) {
+    for (const offset of offsets)
+      this.code = this.code.slice(0, offset) + text + this.code.slice(offset);
     events.changeDocument.fire({
       document: this.document,
-      contentChanges: [{ rangeOffset, rangeLength: 0, text }],
+      contentChanges: offsets.map((rangeOffset) => ({
+        rangeOffset,
+        rangeLength: 0,
+        text,
+      })),
+    });
+  }
+
+  save() {
+    events.changeDocument.fire({
+      document: this.document,
+      contentChanges: [],
     });
   }
 }

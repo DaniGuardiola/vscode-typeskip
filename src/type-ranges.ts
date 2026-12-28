@@ -65,10 +65,7 @@ export function moveRanges(
     return moved
       .map(({ start, end }) => ({
         start: start < rangeOffset ? start : Math.max(start, changeEnd) + shift,
-        end:
-          end > rangeOffset && end >= changeEnd
-            ? end + shift
-            : Math.min(end, rangeOffset),
+        end: end > changeEnd ? end + shift : Math.min(end, rangeOffset),
       }))
       .filter(({ start, end }) => start < end);
   }, ranges);
