@@ -131,11 +131,15 @@ export function activate(context: vscode.ExtensionContext) {
 
   function updateTypeRanges(document: vscode.TextDocument) {
     const language = document.languageId === "typescriptreact" ? "tsx" : "ts";
+    let ranges: TypeRange[] | undefined;
+    try {
+      ranges = findTypeRanges(document.getText(), language);
+    } catch (error) {
+      // Very deeply nested code overflows the stack.
+      console.error(error);
+    }
     // With syntax errors, which are normal while typing, the last good ranges stay.
-    const ranges =
-      findTypeRanges(document.getText(), language) ??
-      typeRanges.get(document) ??
-      [];
+    ranges ??= typeRanges.get(document) ?? [];
     typeRanges.set(document, ranges);
     return ranges;
   }

@@ -170,6 +170,20 @@ test("doesn't follow huge edits, and finds the types again", async () => {
   expect(editor.dimmed).toEqual([]);
 });
 
+test("updates the other editors when one has code that is too deep to parse", async () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const deep = new FakeEditor("let a: number = 1;");
+  const other = new FakeEditor("let b: string;");
+  start([deep, other], { workspace: true });
+  deep.insert(17, "+1".repeat(100_000));
+  other.insert(0, "let c: number;");
+  await Bun.sleep(150);
+  expect(logged).toHaveBeenCalledWith(expect.any(RangeError));
+  expect(deep.dimmed).toEqual([":", "number"]);
+  expect(other.dimmed).toEqual([":", "number", ":", "string"]);
+  logged.mockRestore();
+});
+
 test("saves the opacity to the settings", async () => {
   start([]);
   await run("increaseOpacity");
