@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
+import { findTypeRanges, moveRanges, type TypeRange } from "./type-ranges.ts";
 
 // stole this from https://stackoverflow.com/a/78415993
-export function showNotification(message: string, duration: number) {
+function showNotification(message: string, duration: number) {
   vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification },
     async (progress) => {
@@ -22,123 +23,135 @@ export function showNotification(message: string, duration: number) {
 
 const ID = "typeskip";
 const DEFAULT_OPACITY = 0.2;
+const UPDATE_DELAY_MS = 100;
 
-const SUPPORTED_LANGUAGE_IDS = ["typescript", "typescriptreact"];
-function isSupportedEditor(editor: vscode.TextEditor) {
-  if (!SUPPORTED_LANGUAGE_IDS.includes(editor.document.languageId))
-    return false;
-  return true;
+function isSupportedDocument(document: vscode.TextDocument) {
+  return (
+    document.languageId === "typescript" ||
+    document.languageId === "typescriptreact"
+  );
+}
+
+function isVisible(document: vscode.TextDocument) {
+  return vscode.window.visibleTextEditors.some(
+    (editor) => editor.document === document,
+  );
 }
 
 type Scope = "workspace" | "global";
 
-async function activate(context: vscode.ExtensionContext) {
-  const { default: tsBlankSpace } = await import("ts-blank-space");
-
+export function activate(context: vscode.ExtensionContext) {
   // state
   // -----
 
-  vscode.commands.executeCommand("setContext", `${ID}.activated`, true);
+  void vscode.commands.executeCommand("setContext", `${ID}.activated`, true);
 
   const state = {
     workspace: context.workspaceState.get<boolean>(`${ID}.enabled`, false),
     global: context.globalState.get<boolean>(`${ID}.enabled`, false),
   };
+  setEnabledContext("workspace");
+  setEnabledContext("global");
+
+  function setEnabledContext(scope: Scope) {
+    void vscode.commands.executeCommand(
+      "setContext",
+      `${ID}.${scope}Enabled`,
+      state[scope],
+    );
+  }
 
   function setState(scope: Scope, enabled: boolean) {
     if (state[scope] === enabled) return;
     state[scope] = enabled;
 
-    const persistentState = context[`${scope}State`];
-    persistentState.update(`${ID}.enabled`, enabled);
+    void context[`${scope}State`].update(`${ID}.enabled`, enabled);
+    setEnabledContext(scope);
 
-    vscode.commands.executeCommand(
-      "setContext",
-      `${ID}.${scope}Enabled`,
-      enabled,
-    );
+    const where = { workspace: "for this workspace", global: "globally" };
+    const otherScope = scope === "global" ? "workspace" : "global";
+    const status = enabled
+      ? `now hidden ${where[scope]}`
+      : state[otherScope]
+        ? `still hidden ${where[otherScope]}`
+        : `no longer hidden ${where[scope]}`;
+    showNotification(`TypeScript types are ${status}.`, 5000);
 
-    const msgAction = enabled ? "now hidden" : "no longer hidden";
-    const msgContext = scope === "global" ? "globally" : "for this workspace";
-    const msg = `TypeScript types are ${msgAction} ${msgContext}.`;
-    showNotification(msg, 5000);
-
-    update();
+    updateDecorations();
+    updateStatusBar();
   }
 
-  // configuration
-  // -------------
+  // opacity
+  // -------
 
-  const configuration = vscode.workspace.getConfiguration(ID);
-  let opacity = configuration.get<number>("opacity", DEFAULT_OPACITY);
-  let decorationType = createDecorationType(opacity);
-  vscode.workspace.onDidChangeConfiguration((event) => {
-    if (event.affectsConfiguration(`${ID}.opacity`)) {
-      const newOpacity = vscode.workspace
-        .getConfiguration(ID)
-        .get<number>("opacity", DEFAULT_OPACITY);
-      if (newOpacity !== opacity) {
-        opacity = newOpacity;
-        decorationType.dispose();
-        decorationType = createDecorationType(opacity);
-        update();
-      }
-    }
-  });
+  let decorationType = createDecorationType();
+  context.subscriptions.push({ dispose: () => decorationType.dispose() });
+
+  function getOpacity() {
+    return vscode.workspace
+      .getConfiguration(ID)
+      .get<number>("opacity", DEFAULT_OPACITY);
+  }
+
+  function createDecorationType() {
+    return vscode.window.createTextEditorDecorationType({
+      opacity: getOpacity().toString(),
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
+    });
+  }
+
+  let lastOpacityChange: Promise<unknown> = Promise.resolve();
+
+  // One at a time, because each change starts from the value saved by the previous one.
+  function changeOpacity(change: number) {
+    const result = lastOpacityChange.then(() => saveOpacityChange(change));
+    lastOpacityChange = result.catch(() => {});
+    return result;
+  }
+
+  function saveOpacityChange(change: number) {
+    const configuration = vscode.workspace.getConfiguration(ID);
+    const opacity = Math.min(Math.max(getOpacity() + change, 0), 1);
+    const target =
+      configuration.inspect("opacity")?.workspaceValue === undefined
+        ? vscode.ConfigurationTarget.Global
+        : vscode.ConfigurationTarget.Workspace;
+    return configuration.update("opacity", Number(opacity.toFixed(2)), target);
+  }
 
   // decorations
   // -----------
 
-  function createDecorationType(
-    opacity: number,
-  ): vscode.TextEditorDecorationType {
-    return vscode.window.createTextEditorDecorationType({
-      opacity: opacity.toString(),
-    });
-  }
+  const typeRanges = new WeakMap<vscode.TextDocument, TypeRange[]>();
 
-  function applyDecorations() {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || !isSupportedEditor(editor)) return;
-
-    const originalContent: string = editor.document.getText();
-    const blankedContent: string = tsBlankSpace(originalContent);
-
-    const rangesToDim: vscode.Range[] = [];
-
-    for (let j = 0; j < originalContent.length; j++) {
-      if (originalContent[j] !== blankedContent[j]) {
-        const start = j;
-
-        while (
-          j < originalContent.length &&
-          originalContent[j] !== blankedContent[j]
-        ) {
-          j++;
-        }
-
-        const range = new vscode.Range(
-          editor.document.positionAt(start),
-          editor.document.positionAt(j),
-        );
-        rangesToDim.push(range);
-      }
-    }
-
-    editor.setDecorations(decorationType, rangesToDim);
-  }
-
-  function clearDecorations() {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor) return;
-    editor.setDecorations(decorationType, []);
+  function updateTypeRanges(document: vscode.TextDocument) {
+    const language = document.languageId === "typescriptreact" ? "tsx" : "ts";
+    // With syntax errors, which are normal while typing, the last good ranges stay.
+    const ranges =
+      findTypeRanges(document.getText(), language) ??
+      typeRanges.get(document) ??
+      [];
+    typeRanges.set(document, ranges);
+    return ranges;
   }
 
   function updateDecorations() {
-    if (state.workspace || state.global) {
-      applyDecorations();
-    } else {
-      clearDecorations();
+    for (const editor of vscode.window.visibleTextEditors) {
+      const { document } = editor;
+      const ranges =
+        (state.workspace || state.global) && isSupportedDocument(document)
+          ? updateTypeRanges(document)
+          : [];
+      editor.setDecorations(
+        decorationType,
+        ranges.map(
+          ({ start, end }) =>
+            new vscode.Range(
+              document.positionAt(start),
+              document.positionAt(end),
+            ),
+        ),
+      );
     }
   }
 
@@ -154,7 +167,8 @@ async function activate(context: vscode.ExtensionContext) {
 
   function updateStatusBar() {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || !isSupportedEditor(editor)) return statusBarItem.hide();
+    if (!editor || !isSupportedDocument(editor.document))
+      return statusBarItem.hide();
 
     const hidden = state.workspace || state.global;
     const cause = hidden
@@ -192,54 +206,52 @@ Click to hide/show TypeScript types in this workspace.
   // commands
   // --------
 
-  function register(
-    command: string,
-    scope: Scope,
-    enabled: boolean | (() => boolean),
-  ) {
-    vscode.commands.registerCommand(`${ID}.${command}`, () => {
-      const resolvedEnabled =
-        typeof enabled === "function" ? enabled() : enabled;
-      setState(scope, resolvedEnabled);
-    });
+  function register(command: string, callback: () => unknown) {
+    context.subscriptions.push(
+      vscode.commands.registerCommand(`${ID}.${command}`, callback),
+    );
   }
 
-  register("workspaceEnable", "workspace", true);
-  register("workspaceDisable", "workspace", false);
-  register("workspaceToggle", "workspace", () => !state.workspace);
-  register("globalEnable", "global", true);
-  register("globalDisable", "global", false);
-  register("globalToggle", "global", () => !state.global);
-
-  vscode.commands.registerCommand(`${ID}.increaseOpacity`, () => {
-    const newOpacity = Math.min(opacity + 0.1, 1);
-    opacity = newOpacity;
-    decorationType.dispose();
-    decorationType = createDecorationType(opacity);
-    update();
-  });
-
-  vscode.commands.registerCommand(`${ID}.decreaseOpacity`, () => {
-    const newOpacity = Math.max(opacity - 0.1, 0);
-    opacity = newOpacity;
-    decorationType.dispose();
-    decorationType = createDecorationType(opacity);
-    update();
-  });
+  register("workspaceEnable", () => setState("workspace", true));
+  register("workspaceDisable", () => setState("workspace", false));
+  register("workspaceToggle", () => setState("workspace", !state.workspace));
+  register("globalEnable", () => setState("global", true));
+  register("globalDisable", () => setState("global", false));
+  register("globalToggle", () => setState("global", !state.global));
+  register("increaseOpacity", () => changeOpacity(0.1));
+  register("decreaseOpacity", () => changeOpacity(-0.1));
 
   // updates
   // -------
 
-  function update() {
-    updateDecorations();
-    updateStatusBar();
-  }
+  let updateTimer: ReturnType<typeof setTimeout> | undefined;
 
-  vscode.workspace.onDidChangeTextDocument(update);
-  vscode.workspace.onDidOpenTextDocument(update);
-  vscode.window.onDidChangeActiveTextEditor(update);
+  context.subscriptions.push(
+    { dispose: () => clearTimeout(updateTimer) },
+    vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+      const ranges = typeRanges.get(document);
+      if (ranges) typeRanges.set(document, moveRanges(ranges, contentChanges));
+
+      if (!isSupportedDocument(document) || !isVisible(document)) return;
+      clearTimeout(updateTimer);
+      updateTimer = setTimeout(updateDecorations, UPDATE_DELAY_MS);
+    }),
+    // Also fires when the language of a document changes.
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (!isVisible(document)) return;
+      updateDecorations();
+      updateStatusBar();
+    }),
+    vscode.window.onDidChangeVisibleTextEditors(updateDecorations),
+    vscode.window.onDidChangeActiveTextEditor(updateStatusBar),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration(`${ID}.opacity`)) return;
+      decorationType.dispose();
+      decorationType = createDecorationType();
+      updateDecorations();
+    }),
+  );
+
+  updateDecorations();
+  updateStatusBar();
 }
-
-function deactivate(): void {}
-
-export { activate, deactivate };

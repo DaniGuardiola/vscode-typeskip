@@ -1,0 +1,53 @@
+import { blankSourceFile } from "ts-blank-space";
+import ts from "typescript";
+
+export type TypeRange = { start: number; end: number };
+
+type Change = { rangeOffset: number; rangeLength: number; text: string };
+
+/** Finds the code that only exists for types. Returns undefined if the code has syntax errors. */
+export function findTypeRanges(
+  code: string,
+  language: "ts" | "tsx",
+): TypeRange[] | undefined {
+  const sourceFile = ts.createSourceFile(`file.${language}`, code, {
+    languageVersion: ts.ScriptTarget.ESNext,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  });
+
+  // The public way to get these needs a whole ts.Program.
+  const { parseDiagnostics } = sourceFile as ts.SourceFile & {
+    parseDiagnostics: ts.Diagnostic[];
+  };
+  if (parseDiagnostics.length > 0) return undefined;
+
+  const blanked = blankSourceFile(sourceFile);
+  const ranges: TypeRange[] = [];
+  for (let i = 0; i < code.length; i++) {
+    if (code[i] === blanked[i]) continue;
+    const start = i;
+    while (i < code.length && code[i] !== blanked[i]) i++;
+    ranges.push({ start, end: i });
+  }
+  return ranges;
+}
+
+/** Moves the ranges along with an edit, leaving out text typed at their edges. */
+export function moveRanges(
+  ranges: TypeRange[],
+  changes: readonly Change[],
+): TypeRange[] {
+  return changes.reduce((moved, { rangeOffset, rangeLength, text }) => {
+    const changeEnd = rangeOffset + rangeLength;
+    const shift = text.length - rangeLength;
+    return moved
+      .map(({ start, end }) => ({
+        start: start < rangeOffset ? start : Math.max(start, changeEnd) + shift,
+        end:
+          end > rangeOffset && end >= changeEnd
+            ? end + shift
+            : Math.min(end, rangeOffset),
+      }))
+      .filter(({ start, end }) => start < end);
+  }, ranges);
+}
