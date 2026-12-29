@@ -4,52 +4,38 @@
 
 <h1 align="center">TypeSkip</h1>
 
-Focus on your runtime code by hiding TypeScript types.
+Fades out the types in your `.ts` and `.tsx` files, so you can read the code that actually runs.
 
 ![An example of how the code looks with the extension enabled](images/code.gif)
 
-TypeSkip lets you hide all **type-specific** code (type aliases, interfaces, type annotations...) in place when editing `.ts` and `.tsx` files in Visual Studio Code.
-
-Some projects (like libraries) often combine complex types with complex runtime logic, making code hard to understand. With TypeSkip, you can temporarily forget about types and focus on your runtime code instead.
+Some projects (like libraries) often combine complex types with complex runtime logic, making code hard to understand. With TypeSkip, you can temporarily forget about types and focus on your runtime code instead. Your files don't change, only how they look in Visual Studio Code.
 
 ## Installation
 
-[TypeSkip](https://marketplace.visualstudio.com/items?itemName=diola.typeskip) is available in the Extensions Marketplace.
-
-It can also be installed by launching Quick Open (Ctrl+P or ⌘P) from VS Code, pasting the following command, and pressing enter.
+Install [TypeSkip](https://marketplace.visualstudio.com/items?itemName=diola.typeskip) from the Extensions Marketplace, or launch Quick Open (Ctrl+P or ⌘P), paste this and press enter:
 
 ```
 ext install diola.typeskip
 ```
 
-## Features
+## Usage
 
-The opacity of the hidden code can be customized (`typeskip.opacity` setting).
-
-![A demo of the opacity setting](images/opacity.gif)
-
-Use commands to hide (and show) TypeScript types in the current workspace or globally.
-
-![A demo of the commands](images/commands.gif)
-
-In the status bar, you can see the current state, toggle it, and quickly adjust the opacity.
+Click "Hide types" in the status bar. Click it again to show them. Hover over it to change the opacity too.
 
 ![A demo of the status bar](images/status-bar.gif)
 
-## Release Notes
+There are also commands to hide, show and toggle types, for the current workspace or globally. Types are hidden if either of the two is on.
 
-### 1.2.0
+![A demo of the commands](images/commands.gif)
 
-- Added opacity controls to the status bar.
-- Added commands to increase and decrease opacity.
+The `typeskip.opacity` setting controls how visible the types are, from `0` (invisible) to `1` (fully visible). The default is `0.2`.
 
-### 1.1.0
+![A demo of the opacity setting](images/opacity.gif)
 
-- Notifications now go away automatically after 5 seconds.
+## Good to know
 
-### 1.0.0
-
-Initial release.
+- Enums, namespaces with values in them, and the `private` in `constructor(private name: string)` stay visible, because they produce runtime code.
+- While a file has syntax errors, the types that were already hidden stay hidden, and new ones wait until the code is valid.
 
 ## Acknowledgements
 
